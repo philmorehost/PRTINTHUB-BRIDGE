@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/dark_background"
+    android:padding="16dp"
+    tools:context=".SettingsActivity">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Settings"
+        android:textSize="24sp"
+        android:textColor="@color/text_color_primary"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="24dp"/>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Webhook Configuration"
+        android:textSize="18sp"
+        android:textColor="@color/text_color_primary"
+        android:layout_marginBottom="16dp"/>
+
+    <EditText
+        android:id="@+id/etUrl"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Webhook URL"
+        android:textColorHint="@color/text_color_secondary"
+        android:inputType="textUri"
+        android:background="@drawable/card_background"
+        android:padding="12dp"
+        android:layout_marginBottom="16dp"/>
+
+    <EditText
+        android:id="@+id/etSecret"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Secret Key"
+        android:textColorHint="@color/text_color_secondary"
+        android:inputType="textPassword"
+        android:background="@drawable/card_background"
+        android:padding="12dp"
+        android:layout_marginBottom="16dp"/>
+
+    <Switch
+        android:id="@+id/allow_retries_switch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Allow Retries on Network Failure"
+        android:textColor="@color/text_color_secondary"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:background="@drawable/card_background"
+        android:layout_marginBottom="24dp"/>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnSave"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Save Settings"
+            android:background="@color/accent_green"
+            android:textColor="@color/dark_background"
+            android:layout_marginEnd="8dp"/>
+
+        <Button
+            android:id="@+id/btnTestConnection"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Test Connection"
+            android:background="@color/accent_green"
+            android:textColor="@color/dark_background"/>
+    </LinearLayout>
+
+</LinearLayout>

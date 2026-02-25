@@ -7,17 +7,17 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.telephony.SmsMessage;
 import android.util.Log;
-
-import okhttp3.Call;
-import okhttp3.Callback;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import org.json.JSONObject;
-
-import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.Scanner;
 
 public class SmsReceiver extends BroadcastReceiver {
 
@@ -25,7 +25,7 @@ public class SmsReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (intent.getAction().equals("android.provider.Telephony.SMS_RECEIVED")) {
+        if ("android.provider.Telephony.SMS_RECEIVED".equals(intent.getAction())) {
             Bundle bundle = intent.getExtras();
             if (bundle != null) {
                 Object[] pdus = (Object[]) bundle.get("pdus");
@@ -36,53 +36,103 @@ public class SmsReceiver extends BroadcastReceiver {
                         String messageBody = smsMessage.getMessageBody();
 
                         Log.d(TAG, "SMS Received from: " + sender + ", Body: " + messageBody);
-                        forwardToWeb(context, sender, messageBody);
+                        new Thread(() -> forwardSms(context, sender, messageBody)).start();
                     }
                 }
             }
         }
     }
 
-    private void forwardToWeb(Context context, String sender, String messageBody) {
-        SharedPreferences prefs = context.getSharedPreferences("SmsBridgePrefs", Context.MODE_PRIVATE);
-        String url = prefs.getString("url", "");
-        String secret = prefs.getString("secret", "");
+    private void forwardSms(Context context, String sender, String messageBody) {
+        SharedPreferences sharedPreferences = context.getSharedPreferences("SmsBridgePrefs", Context.MODE_PRIVATE);
+        String urlString = sharedPreferences.getString("url", "https://v6.datagifting.com.ng/web/api/endpoint.php");
+        String secret = sharedPreferences.getString("secret", "ff28521272bfef24ac887ebc75758aba");
+        boolean success = false;
 
-        if (url.isEmpty()) return;
-
-        OkHttpClient client = new OkHttpClient();
-
+        HttpURLConnection conn = null;
         try {
-            JSONObject json = new JSONObject();
-            json.put("action", "RECEIVE_SMS");
-            json.put("secret", secret);
-            json.put("sender", sender);
-            json.put("message", messageBody);
+            URL url = new URL(urlString);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json; utf-8");
+            conn.setConnectTimeout(15000); // 15 seconds
+            conn.setReadTimeout(15000);    // 15 seconds
+            conn.setDoOutput(true);
 
-            RequestBody body = RequestBody.create(
-                    json.toString(),
-                    MediaType.get("application/json; charset=utf-8")
-            );
+            // **FIX: Remove hyphens from the message body**
+            String cleanedMessage = messageBody.replaceAll("-", "");
 
-            Request request = new Request.Builder()
-                    .url(url)
-                    .post(body)
-                    .build();
+            JSONObject jsonPayload = new JSONObject();
+            jsonPayload.put("action", "RECEIVE_SMS");
+            jsonPayload.put("secret", secret);
+            jsonPayload.put("sender", sender);
+            jsonPayload.put("message", cleanedMessage);
+            String jsonInputString = jsonPayload.toString();
 
-            client.newCall(request).enqueue(new Callback() {
-                @Override
-                public void onFailure(Call call, IOException e) {
-                    Log.e(TAG, "Failed to forward SMS", e);
+            broadcastLog(context, "Forwarding to: " + urlString);
+            broadcastLog(context, "Request body: " + jsonInputString);
+
+            try (OutputStream os = conn.getOutputStream()) {
+                byte[] input = jsonInputString.getBytes(StandardCharsets.UTF_8);
+                os.write(input, 0, input.length);
+            }
+
+            int responseCode = conn.getResponseCode();
+            InputStream in = (responseCode >= 200 && responseCode <= 299) ? conn.getInputStream() : conn.getErrorStream();
+            String responseBody = "No response body";
+            if (in != null) {
+                try (Scanner scanner = new Scanner(in, StandardCharsets.UTF_8.name())) {
+                    responseBody = scanner.useDelimiter("\\A").next();
                 }
+            }
+            
+            broadcastLog(context, "Server response: (" + responseCode + ") " + responseBody);
 
-                @Override
-                public void onResponse(Call call, Response response) throws IOException {
-                    Log.d(TAG, "SMS forwarded successfully");
-                }
-            });
+            if (responseCode == HttpURLConnection.HTTP_OK) {
+                 JSONObject responseJson = new JSONObject(responseBody);
+                 if ("success".equals(responseJson.optString("status"))) {
+                    success = true;
+                 }
+            }
 
         } catch (Exception e) {
-            Log.e(TAG, "Error preparing JSON", e);
+            Log.e(TAG, "Forwarding failed", e);
+            broadcastLog(context, "Error forwarding message: " + e.getMessage());
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
         }
+
+        updateStats(context, success, sender);
+    }
+
+    private void updateStats(Context context, boolean success, String sender) {
+        SharedPreferences prefs = context.getSharedPreferences("SmsBridgePrefs", Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = prefs.edit();
+        editor.putInt("total_processed", prefs.getInt("total_processed", 0) + 1);
+
+        String logMessage;
+        if (success) {
+            editor.putInt("successful_bridges", prefs.getInt("successful_bridges", 0) + 1);
+            logMessage = "BRIDGED: SUCCESS ✔ | From: " + sender;
+        } else {
+            editor.putInt("failed_bridges", prefs.getInt("failed_bridges", 0) + 1);
+            logMessage = "BRIDGE FAILED: ❌ | From: " + sender;
+
+        }
+        editor.apply();
+        broadcastLog(context, logMessage);
+        // also send an empty message to force UI refresh
+        broadcastLog(context, null);
+    }
+
+    private void broadcastLog(Context context, String message) {
+        Intent intent = new Intent("update-log");
+        if (message != null) {
+            String timestamp = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
+            intent.putExtra("log_message", "[" + timestamp + "] " + message);
+        }
+        LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
     }
 }

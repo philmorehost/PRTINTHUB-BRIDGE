@@ -1,0 +1,7 @@
+*.class
+.gradle
+build/
+app/build/
+local.properties
+*.jks
+.idx/
