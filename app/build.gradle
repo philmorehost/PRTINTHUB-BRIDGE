@@ -5,6 +5,15 @@ plugins {
 android {
     compileSdk 31
 
+    signingConfigs {
+        release {
+            storeFile file('../philmore-dgv6-sms-bridge.jks')
+            storePassword 'OMOTERE@234.com'
+            keyAlias 'philmore-DGV6-SMS-Bridge'
+            keyPassword 'OMOTERE@234.com'
+        }
+    }
+
     defaultConfig {
         applicationId "com.dgv6.smsbridge"
         minSdk 21
@@ -24,6 +33,7 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
         }
     }
     compileOptions {
